@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "947420213551",
+    "project_id": "canteengo-301sti",
+    "storage_bucket": "canteengo-301sti.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:947420213551:android:f1a208d9d28e4fc48931da",
+        "android_client_info": {
+          "package_name": "com.canteengo.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCeNnXJUC3e9vwwzX-CqMQqzRuvyzsaGT4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
