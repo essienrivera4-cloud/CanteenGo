@@ -1,3 +1,4 @@
+
 package com.canteengo.app;
 
 import android.app.Activity;
@@ -8,18 +9,20 @@ import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.ServerValue;
-import com.google.firebase.database.ValueEventListener;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.io.IOException;
 import java.util.Locale;
-import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
 
 public class CheckoutActivity extends Activity {
 
@@ -28,9 +31,14 @@ public class CheckoutActivity extends Activity {
     RadioGroup radioPaymentMethod;
     Button buttonPlaceOrder;
 
-    DatabaseReference ordersRef;
-    DatabaseReference menuRef;
-    FirebaseAuth mAuth;
+    private final OkHttpClient client = new OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build();
+
+    private static final MediaType JSON =
+            MediaType.get("application/json; charset=utf-8");
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,10 +56,6 @@ public class CheckoutActivity extends Activity {
 
         buttonPlaceOrder =
                 findViewById(R.id.buttonPlaceOrder);
-
-        ordersRef = FirebaseHelper.getOrdersReference();
-        menuRef = FirebaseHelper.getMenuReference();
-        mAuth = FirebaseAuth.getInstance();
 
         displayOrderSummary();
 
@@ -72,7 +76,11 @@ public class CheckoutActivity extends Activity {
                     item.name +
                             "\nQuantity: " + item.quantity +
                             "\nSubtotal: ₱" +
-                            String.format(Locale.getDefault(), "%.2f", subtotal)
+                            String.format(
+                                    Locale.getDefault(),
+                                    "%.2f",
+                                    subtotal
+                            )
             );
 
             itemDetails.setTextSize(16);
@@ -94,7 +102,8 @@ public class CheckoutActivity extends Activity {
     private void placeOrder() {
 
         if (CartManager.items.isEmpty()) {
-            Toast.makeText(this, "Your cart is empty.",
+            Toast.makeText(this,
+                    "Your cart is empty.",
                     Toast.LENGTH_SHORT).show();
             return;
         }
@@ -104,142 +113,131 @@ public class CheckoutActivity extends Activity {
 
         if (selectedPayment != R.id.radioCash) {
             Toast.makeText(this,
-                    "Online payment is not available yet. Please select Cash at Pickup.",
+                    "Please select Cash at Pickup.",
                     Toast.LENGTH_LONG).show();
             return;
         }
 
-        FirebaseUser user = mAuth.getCurrentUser();
+        // Retrieve the logged-in MongoDB user ID
+        String uid = getSharedPreferences(
+                "CanteenGoPrefs",
+                MODE_PRIVATE
+        ).getString("uid", "");
 
-        if (user == null) {
-            Toast.makeText(this, "Please log in again.",
-                    Toast.LENGTH_SHORT).show();
+        if (uid.isEmpty()) {
+            Toast.makeText(this,
+                    "Please log in again.",
+                    Toast.LENGTH_LONG).show();
             return;
         }
 
         buttonPlaceOrder.setEnabled(false);
 
-        checkFoodAvailability(user.getUid());
-    }
+        try {
 
-    private void checkFoodAvailability(String uid) {
+            JSONObject order = new JSONObject();
+            JSONArray orderItems = new JSONArray();
 
-        menuRef.addListenerForSingleValueEvent(new ValueEventListener() {
+            order.put("userId", uid);
 
-            @Override
-            public void onDataChange(DataSnapshot snapshot) {
+            for (CartManager.CartItem item : CartManager.items) {
 
-                ArrayList<String> unavailableItems = new ArrayList<>();
+                JSONObject itemData = new JSONObject();
 
-                for (CartManager.CartItem item : CartManager.items) {
+                itemData.put("itemId", item.itemId);
+                itemData.put("quantity", item.quantity);
 
-                    DataSnapshot food = snapshot.child(item.itemId);
+                orderItems.put(itemData);
+            }
 
-                    Boolean available = food.child("available")
-                            .getValue(Boolean.class);
+            order.put("items", orderItems);
 
-                    if (!food.exists() || available == null || !available) {
-                        unavailableItems.add(item.name);
+            order.put("paymentMethod", "Cash at Pickup");
+
+            RequestBody body = RequestBody.create(
+                    order.toString(),
+                    JSON
+            );
+
+            Request request = new Request.Builder()
+                    .url(ApiConfig.BASE_URL + "/api/orders")
+                    .post(body)
+                    .build();
+
+            client.newCall(request).enqueue(new Callback() {
+
+                @Override
+                public void onFailure(Call call, IOException e) {
+
+                    runOnUiThread(() -> {
+                        buttonPlaceOrder.setEnabled(true);
+
+                        Toast.makeText(
+                                CheckoutActivity.this,
+                                "Connection error: " + e.getMessage(),
+                                Toast.LENGTH_LONG
+                        ).show();
+                    });
+                }
+
+                @Override
+                public void onResponse(Call call, Response response)
+                        throws IOException {
+
+                    String responseBody = response.body() != null
+                            ? response.body().string()
+                            : "";
+
+                    boolean successful = response.isSuccessful();
+                    String message = "Order failed.";
+
+                    try {
+                        JSONObject result = new JSONObject(responseBody);
+
+                        if (successful) {
+                            message = "Order placed successfully!";
+                        } else {
+                            message = result.optString(
+                                    "message",
+                                    "Could not place your order."
+                            );
+                        }
+
+                    } catch (Exception e) {
+                        if (successful) {
+                            message = "Order placed successfully!";
+                        }
                     }
+
+                    final String finalMessage = message;
+
+                    runOnUiThread(() -> {
+
+                        buttonPlaceOrder.setEnabled(true);
+
+                        Toast.makeText(
+                                CheckoutActivity.this,
+                                finalMessage,
+                                Toast.LENGTH_LONG
+                        ).show();
+
+                        if (successful) {
+                            CartManager.clearCart();
+                            finish();
+                        }
+                    });
+
+                    response.close();
                 }
+            });
 
-                if (!unavailableItems.isEmpty()) {
-
-                    buttonPlaceOrder.setEnabled(true);
-
-                    String message = "These items are unavailable:\n" +
-                            android.text.TextUtils.join(", ", unavailableItems) +
-                            "\nPlease remove them or wait until they become available.";
-
-                    Toast.makeText(
-                            CheckoutActivity.this,
-                            message,
-                            Toast.LENGTH_LONG
-                    ).show();
-
-                    return;
-                }
-
-                saveOrder(uid);
-            }
-
-            @Override
-            public void onCancelled(DatabaseError error) {
-
-                buttonPlaceOrder.setEnabled(true);
-
-                Toast.makeText(
-                        CheckoutActivity.this,
-                        "Could not verify food availability. Please try again.",
-                        Toast.LENGTH_LONG
-                ).show();
-            }
-        });
-    }
-
-    private void saveOrder(String uid) {
-
-        DatabaseReference orderRef = ordersRef.child(uid).push();
-
-        String orderId = orderRef.getKey();
-
-        if (orderId == null) {
-            buttonPlaceOrder.setEnabled(true);
-
-            Toast.makeText(this, "Could not create order.",
-                    Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        ArrayList<Map<String, Object>> orderItems = new ArrayList<>();
-
-        for (CartManager.CartItem item : CartManager.items) {
-
-            Map<String, Object> itemData = new HashMap<>();
-
-            itemData.put("itemId", item.itemId);
-            itemData.put("name", item.name);
-            itemData.put("price", item.price);
-            itemData.put("quantity", item.quantity);
-            itemData.put("subtotal", item.price * item.quantity);
-
-            orderItems.add(itemData);
-        }
-
-        Map<String, Object> order = new HashMap<>();
-
-        order.put("orderId", orderId);
-        order.put("userId", uid);
-        order.put("items", orderItems);
-        order.put("total", CartManager.getTotal());
-        order.put("paymentMethod", "Cash at Pickup");
-        order.put("paymentStatus", "Unpaid");
-        order.put("status", "Pending");
-        order.put("createdAt", ServerValue.TIMESTAMP);
-
-        orderRef.setValue(order).addOnCompleteListener(task -> {
+        } catch (Exception e) {
 
             buttonPlaceOrder.setEnabled(true);
 
-            if (task.isSuccessful()) {
-
-                CartManager.clearCart();
-
-                Toast.makeText(this,
-                        "Order placed successfully!",
-                        Toast.LENGTH_LONG).show();
-
-                finish();
-
-            } else {
-
-                Toast.makeText(this,
-                        "Order failed: " +
-                                (task.getException() != null
-                                        ? task.getException().getMessage()
-                                        : "Unknown error."),
-                        Toast.LENGTH_LONG).show();
-            }
-        });
+            Toast.makeText(this,
+                    "Unable to prepare order: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
     }
 }

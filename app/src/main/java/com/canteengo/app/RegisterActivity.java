@@ -1,3 +1,4 @@
+
 package com.canteengo.app;
 
 import android.app.Activity;
@@ -11,13 +12,17 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.ServerValue;
+import org.json.JSONObject;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.io.IOException;
+
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
 
 public class RegisterActivity extends Activity {
 
@@ -27,16 +32,15 @@ public class RegisterActivity extends Activity {
     Button buttonRegister;
     TextView textBackLogin;
 
-    FirebaseAuth mAuth;
-    DatabaseReference usersRef;
+    private final OkHttpClient client = new OkHttpClient();
+
+    private static final MediaType JSON =
+            MediaType.get("application/json; charset=utf-8");
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_register);
-
-        mAuth = FirebaseAuth.getInstance();
-        usersRef = FirebaseHelper.getUsersReference();
 
         spinnerRegisterType = findViewById(R.id.spinnerRegisterType);
         editName = findViewById(R.id.editRegisterName);
@@ -108,7 +112,8 @@ public class RegisterActivity extends Activity {
         }
 
         if (password.length() < 8) {
-            Toast.makeText(this, "Password must have at least 8 characters.",
+            Toast.makeText(this,
+                    "Password must have at least 8 characters.",
                     Toast.LENGTH_SHORT).show();
             return;
         }
@@ -121,72 +126,96 @@ public class RegisterActivity extends Activity {
 
         buttonRegister.setEnabled(false);
 
-        mAuth.createUserWithEmailAndPassword(email, password)
-                .addOnCompleteListener(this, task -> {
+        try {
+            JSONObject json = new JSONObject();
 
-                    if (!task.isSuccessful()) {
+            json.put("fullName", name);
+            json.put("username", username);
+            json.put("email", email);
+            json.put("institutionalId", userID);
+            json.put("accountType", accountType);
+            json.put("password", password);
+
+            RequestBody body = RequestBody.create(
+                    json.toString(),
+                    JSON
+            );
+
+            Request request = new Request.Builder()
+                    .url(ApiConfig.BASE_URL + "/api/auth/register")
+                    .post(body)
+                    .build();
+
+            client.newCall(request).enqueue(new Callback() {
+
+                @Override
+                public void onFailure(Call call, IOException e) {
+                    android.util.Log.e("CanteenGoAPI",
+                            "Connection error", e);
+
+                    runOnUiThread(() -> {
+                        buttonRegister.setEnabled(true);
+                        Toast.makeText(RegisterActivity.this,
+                                "Connection error: " + e.getMessage(),
+                                Toast.LENGTH_LONG).show();
+                    });
+                }
+
+                @Override
+                public void onResponse(Call call, Response response)
+                        throws IOException {
+
+                    String responseBody = response.body() != null
+                            ? response.body().string()
+                            : "";
+
+                    runOnUiThread(() -> {
                         buttonRegister.setEnabled(true);
 
-                        String errorMessage = task.getException() != null
-                                ? task.getException().getMessage()
-                                : "Registration failed.";
+                        try {
+                            JSONObject result =
+                                    new JSONObject(responseBody);
 
-                        Toast.makeText(this, errorMessage,
-                                Toast.LENGTH_LONG).show();
-                        return;
-                    }
+                            String message = result.optString(
+                                    "message",
+                                    "Registration failed."
+                            );
 
-                    FirebaseUser user = mAuth.getCurrentUser();
+                            if (response.isSuccessful()) {
+                                Toast.makeText(RegisterActivity.this,
+                                        "Account created successfully!",
+                                        Toast.LENGTH_LONG).show();
 
-                    if (user == null) {
-                        buttonRegister.setEnabled(true);
-                        Toast.makeText(this,
-                                "Account created, but user details could not be loaded.",
-                                Toast.LENGTH_LONG).show();
-                        return;
-                    }
+                                Intent intent = new Intent(
+                                        RegisterActivity.this,
+                                        MainActivity.class
+                                );
 
-                    String uid = user.getUid();
+                                startActivity(intent);
+                                finish();
 
-                    Map<String, Object> profile = new HashMap<>();
-                    profile.put("uid", uid);
-                    profile.put("fullName", name);
-                    profile.put("username", username.toLowerCase());
-                    profile.put("email", email);
-                    profile.put("institutionalId", userID);
-                    profile.put("accountType", accountType);
-                    profile.put("createdAt", ServerValue.TIMESTAMP);
+                            } else {
+                                Toast.makeText(RegisterActivity.this,
+                                        message,
+                                        Toast.LENGTH_LONG).show();
+                            }
 
-                    usersRef.child(uid).setValue(profile)
-                            .addOnCompleteListener(saveTask -> {
+                        } catch (Exception e) {
+                            Toast.makeText(RegisterActivity.this,
+                                    "Invalid server response.",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
 
-                                buttonRegister.setEnabled(true);
+                    response.close();
+                }
+            });
 
-                                if (saveTask.isSuccessful()) {
-                                    Toast.makeText(this,
-                                            "Account created successfully!",
-                                            Toast.LENGTH_LONG).show();
-
-                                    Intent intent = new Intent(
-                                            RegisterActivity.this,
-                                            MainActivity.class
-                                    );
-
-                                    startActivity(intent);
-                                    finish();
-
-                                } else {
-                                    String errorMessage =
-                                            saveTask.getException() != null
-                                                    ? saveTask.getException().getMessage()
-                                                    : "Unknown database error.";
-
-                                    Toast.makeText(this,
-                                            "Account was created, but profile saving failed: "
-                                                    + errorMessage,
-                                            Toast.LENGTH_LONG).show();
-                                }
-                            });
-                });
+        } catch (Exception e) {
+            buttonRegister.setEnabled(true);
+            Toast.makeText(this,
+                    "Unable to prepare registration request.",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 }

@@ -8,17 +8,24 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.content.Intent;
 import android.graphics.Color;
+import android.view.ViewGroup;
 
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.ValueEventListener;
-import com.google.firebase.database.DatabaseError;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.IOException;
+
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
 
 public class BrowseMenuActivity extends Activity {
 
-    LinearLayout studentFoodList;
-    Button buttonViewCart;
-    DatabaseReference menuRef;
+    private LinearLayout studentFoodList;
+    private Button buttonViewCart;
+    private final OkHttpClient client = new OkHttpClient();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -27,8 +34,6 @@ public class BrowseMenuActivity extends Activity {
 
         studentFoodList = findViewById(R.id.studentFoodList);
         buttonViewCart = findViewById(R.id.buttonViewCart);
-
-        menuRef = FirebaseHelper.getMenuReference();
 
         buttonViewCart.setOnClickListener(v -> {
             Intent intent = new Intent(
@@ -43,107 +48,149 @@ public class BrowseMenuActivity extends Activity {
 
     private void loadFoodItems() {
 
-        menuRef.addValueEventListener(new ValueEventListener() {
+        studentFoodList.removeAllViews();
+        addMessage("Loading menu...");
+
+        Request request = new Request.Builder()
+                .url(ApiConfig.BASE_URL + "/api/menu")
+                .get()
+                .build();
+
+        client.newCall(request).enqueue(new Callback() {
 
             @Override
-            public void onDataChange(DataSnapshot snapshot) {
-
-                studentFoodList.removeAllViews();
-
-                if (!snapshot.exists()) {
-                    addMessage("No food items available yet.");
-                    return;
-                }
-
-                for (DataSnapshot food : snapshot.getChildren()) {
-
-                    String itemId = food.getKey();
-
-                    String name = food.child("name")
-                            .getValue(String.class);
-
-                    String description = food.child("description")
-                            .getValue(String.class);
-
-                    Object priceValue = food.child("price").getValue();
-
-                    double price = priceValue instanceof Number
-                            ? ((Number) priceValue).doubleValue() : 0.0;
-
-                    Boolean availableValue = food.child("available")
-                            .getValue(Boolean.class);
-
-                    boolean available = availableValue == null
-                            || availableValue;
-
-                    if (itemId == null || name == null) {
-                        continue;
-                    }
-
-                    TextView foodDetails = new TextView(
-                            BrowseMenuActivity.this
-                    );
-
-                    foodDetails.setText(
-                            name + "\n" +
-                                    (description == null ? "" : description) +
-                                    "\nPrice: ₱" + String.format("%.2f", price) +
-                                    "\nStatus: " +
-                                    (available ? "AVAILABLE" : "SOLD OUT")
-                    );
-
-                    foodDetails.setTextSize(17);
-                    foodDetails.setTextColor(Color.BLACK);
-                    foodDetails.setPadding(16, 20, 16, 12);
-
-                    Button addButton = new Button(
-                            BrowseMenuActivity.this
-                    );
-
-                    if (available) {
-
-                        addButton.setText("Add to Cart");
-                        addButton.setEnabled(true);
-
-                        addButton.setOnClickListener(v -> {
-
-                            CartManager.addItem(itemId, name, price);
-
-                            Toast.makeText(
-                                    BrowseMenuActivity.this,
-                                    name + " added to cart!",
-                                    Toast.LENGTH_SHORT
-                            ).show();
-                        });
-
-                    } else {
-
-                        addButton.setText("SOLD OUT");
-                        addButton.setEnabled(false);
-                    }
-
-                    studentFoodList.addView(foodDetails);
-                    studentFoodList.addView(addButton);
-                }
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() -> {
+                    studentFoodList.removeAllViews();
+                    addMessage("Could not connect to the menu. Please try again.");
+                });
             }
 
             @Override
-            public void onCancelled(DatabaseError error) {
+            public void onResponse(Call call, Response response)
+                    throws IOException {
 
-                Toast.makeText(
-                        BrowseMenuActivity.this,
-                        "Could not load the food menu.",
-                        Toast.LENGTH_SHORT
-                ).show();
+                if (!response.isSuccessful()) {
+                    runOnUiThread(() -> {
+                        studentFoodList.removeAllViews();
+                        addMessage("Unable to load menu. Please try again.");
+                    });
+                    response.close();
+                    return;
+                }
+
+                String responseData = response.body() != null
+                        ? response.body().string() : "[]";
+
+                response.close();
+
+                try {
+                    JSONArray menuArray = new JSONArray(responseData);
+
+                    runOnUiThread(() -> {
+                        studentFoodList.removeAllViews();
+
+                        if (menuArray.length() == 0) {
+                            addMessage("No food items available yet.");
+                            return;
+                        }
+
+                        for (int i = 0; i < menuArray.length(); i++) {
+                            try {
+                                JSONObject food = menuArray.getJSONObject(i);
+
+                                String itemId = food.optString("itemId", "");
+                                String name = food.optString("name", "");
+                                String description =
+                                        food.optString("description", "");
+
+                                double price = food.optDouble("price", 0.0);
+
+                                boolean available =
+                                        food.optBoolean("available", true);
+
+                                if (itemId.isEmpty() || name.isEmpty()) {
+                                    continue;
+                                }
+
+                                addFoodItem(
+                                        itemId,
+                                        name,
+                                        description,
+                                        price,
+                                        available
+                                );
+
+                            } catch (Exception e) {
+                                e.printStackTrace();
+                            }
+                        }
+
+                        if (studentFoodList.getChildCount() == 0) {
+                            addMessage("No valid food items found.");
+                        }
+                    });
+
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        studentFoodList.removeAllViews();
+                        addMessage("There was a problem reading the menu.");
+                    });
+                }
             }
         });
     }
 
-    private void addMessage(String message) {
+    private void addFoodItem(
+            String itemId,
+            String name,
+            String description,
+            double price,
+            boolean available) {
 
+        TextView foodDetails = new TextView(this);
+
+        foodDetails.setText(
+                name + "\n" +
+                        description +
+                        "\nPrice: ₱" + String.format("%.2f", price) +
+                        "\nStatus: " + (available ? "AVAILABLE" : "SOLD OUT")
+        );
+
+        foodDetails.setTextSize(17);
+        foodDetails.setTextColor(Color.BLACK);
+        foodDetails.setPadding(16, 20, 16, 12);
+
+        Button addButton = new Button(this);
+
+        if (available) {
+            addButton.setText("Add to Cart");
+            addButton.setEnabled(true);
+
+            addButton.setOnClickListener(v -> {
+                CartManager.addItem(itemId, name, price);
+
+                Toast.makeText(
+                        BrowseMenuActivity.this,
+                        name + " added to cart!",
+                        Toast.LENGTH_SHORT
+                ).show();
+            });
+
+        } else {
+            addButton.setText("SOLD OUT");
+            addButton.setEnabled(false);
+        }
+
+        studentFoodList.addView(foodDetails);
+        studentFoodList.addView(addButton);
+    }
+
+    private void addMessage(String message) {
         TextView textView = new TextView(this);
         textView.setText(message);
         textView.setTextSize(16);
+        textView.setTextColor(Color.BLACK);
         textView.setPadding(12, 20, 12, 20);
 
         studentFoodList.addView(textView);

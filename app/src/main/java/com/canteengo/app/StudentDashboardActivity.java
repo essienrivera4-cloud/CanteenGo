@@ -1,3 +1,4 @@
+
 package com.canteengo.app;
 
 import android.app.Activity;
@@ -6,28 +7,23 @@ import android.content.Intent;
 import android.widget.Button;
 import android.widget.TextView;
 
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DatabaseReference;
-
 public class StudentDashboardActivity extends Activity {
 
     TextView textWelcome;
-    Button buttonBrowseMenu, buttonMyOrders;
-    Button buttonReceipts, buttonProfile, buttonLogout;
 
-    FirebaseAuth mAuth;
-    DatabaseReference usersRef;
+    Button buttonBrowseMenu;
+    Button buttonMyOrders;
+    Button buttonReceipts;
+    Button buttonProfile;
+    Button buttonLogout;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_dashboard);
 
-        mAuth = FirebaseAuth.getInstance();
-        usersRef = FirebaseHelper.getUsersReference();
-
         textWelcome = findViewById(R.id.textWelcome);
+
         buttonBrowseMenu = findViewById(R.id.buttonBrowseMenu);
         buttonMyOrders = findViewById(R.id.buttonMyOrders);
         buttonReceipts = findViewById(R.id.buttonReceipts);
@@ -73,27 +69,20 @@ public class StudentDashboardActivity extends Activity {
 
     private void loadUserProfile() {
 
-        FirebaseUser user = mAuth.getCurrentUser();
+        String fullName = getSharedPreferences(
+                "CanteenGoPrefs",
+                MODE_PRIVATE
+        ).getString("fullName", "Student");
 
-        if (user == null) {
-            logoutUser();
-            return;
-        }
-
-        usersRef.child(user.getUid()).child("fullName").get()
-                .addOnSuccessListener(snapshot -> {
-
-                    String name = snapshot.getValue(String.class);
-
-                    if (name != null && !name.isEmpty()) {
-                        textWelcome.setText("Hello, " + name + "!");
-                    }
-                });
+        textWelcome.setText("Hello, " + fullName + "!");
     }
 
     private void logoutUser() {
 
-        mAuth.signOut();
+        getSharedPreferences(
+                "CanteenGoPrefs",
+                MODE_PRIVATE
+        ).edit().clear().apply();
 
         Intent intent = new Intent(
                 StudentDashboardActivity.this,

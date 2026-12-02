@@ -1,18 +1,29 @@
+
 package com.canteengo.app;
 
 import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
+import android.text.method.PasswordTransformationMethod;
+import android.text.method.HideReturnsTransformationMethod;
+import android.view.MotionEvent;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.text.method.PasswordTransformationMethod;
-import android.text.method.HideReturnsTransformationMethod;
-import android.view.MotionEvent;
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DatabaseReference;
+
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
 
 public class MainActivity extends Activity {
 
@@ -20,16 +31,19 @@ public class MainActivity extends Activity {
     Button buttonLogin;
     TextView textRegister, textForgotPassword;
 
-    FirebaseAuth mAuth;
-    DatabaseReference usersRef;
+    private final OkHttpClient client = new OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build();
+
+    private static final MediaType JSON =
+            MediaType.get("application/json; charset=utf-8");
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-
-        mAuth = FirebaseAuth.getInstance();
-        usersRef = FirebaseHelper.getUsersReference();
 
         editTextID = findViewById(R.id.editTextID);
         editTextPassword = findViewById(R.id.editTextPassword);
@@ -47,7 +61,11 @@ public class MainActivity extends Activity {
             startActivity(intent);
         });
 
-        textForgotPassword.setOnClickListener(v -> resetPassword());
+        textForgotPassword.setOnClickListener(v ->
+                Toast.makeText(this,
+                        "Password reset is not available yet.",
+                        Toast.LENGTH_LONG).show()
+        );
 
         editTextPassword.setOnTouchListener((view, event) -> {
 
@@ -56,7 +74,8 @@ public class MainActivity extends Activity {
                 if (event.getX() >= editTextPassword.getWidth()
                         - editTextPassword.getCompoundPaddingRight()) {
 
-                    int cursorPosition = editTextPassword.getSelectionStart();
+                    int cursorPosition =
+                            editTextPassword.getSelectionStart();
 
                     if (editTextPassword.getTransformationMethod()
                             instanceof PasswordTransformationMethod) {
@@ -84,129 +103,179 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void resetPassword() {
-
-        String email = editTextID.getText().toString().trim();
-
-        if (email.isEmpty()) {
-            editTextID.setError("Enter your email address first.");
-            editTextID.requestFocus();
-            return;
-        }
-
-        mAuth.sendPasswordResetEmail(email)
-                .addOnCompleteListener(task -> {
-
-                    if (task.isSuccessful()) {
-                        Toast.makeText(this,
-                                "Password reset email sent. Check your inbox.",
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        Toast.makeText(this,
-                                "Could not send reset email. Please check your email address.",
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
-    }
-
     private void loginUser() {
 
-        String email = editTextID.getText().toString().trim();
+        String username = editTextID.getText().toString().trim();
         String password = editTextPassword.getText().toString();
 
-        if (email.isEmpty() || password.isEmpty()) {
+        if (username.isEmpty() || password.isEmpty()) {
             Toast.makeText(this,
-                    "Please enter your email and password.",
+                    "Please enter your username and password.",
                     Toast.LENGTH_SHORT).show();
             return;
         }
 
         buttonLogin.setEnabled(false);
 
-        mAuth.signInWithEmailAndPassword(email, password)
-                .addOnCompleteListener(this, task -> {
+        try {
+            JSONObject json = new JSONObject();
+            json.put("username", username);
+            json.put("password", password);
 
-                    if (!task.isSuccessful()) {
+            RequestBody body = RequestBody.create(
+                    json.toString(),
+                    JSON
+            );
+
+            Request request = new Request.Builder()
+                    .url(ApiConfig.BASE_URL + "/api/auth/login")
+                    .post(body)
+                    .build();
+
+            client.newCall(request).enqueue(new Callback() {
+
+                @Override
+                public void onFailure(Call call, IOException e) {
+
+                    android.util.Log.e(
+                            "CanteenGoAPI",
+                            "Login connection error",
+                            e
+                    );
+
+                    runOnUiThread(() -> {
                         buttonLogin.setEnabled(true);
 
-                        Toast.makeText(this,
-                                "Login failed. Check your email and password.",
+                        Toast.makeText(MainActivity.this,
+                                "Connection error: " + e.getMessage(),
                                 Toast.LENGTH_LONG).show();
-                        return;
-                    }
+                    });
+                }
 
-                    FirebaseUser user = mAuth.getCurrentUser();
+                @Override
+                public void onResponse(Call call, Response response)
+                        throws IOException {
 
-                    if (user == null) {
+                    String responseBody = response.body() != null
+                            ? response.body().string()
+                            : "";
+
+                    boolean successful = response.isSuccessful();
+                    response.close();
+
+                    runOnUiThread(() -> {
+
                         buttonLogin.setEnabled(true);
-                        return;
-                    }
 
-                    usersRef.child(user.getUid()).get()
-                            .addOnCompleteListener(profileTask -> {
+                        try {
+                            JSONObject result =
+                                    new JSONObject(responseBody);
 
-                                buttonLogin.setEnabled(true);
+                            if (!successful) {
+                                String message = result.optString(
+                                        "message",
+                                        "Invalid username or password."
+                                );
 
-                                if (!profileTask.isSuccessful()
-                                        || profileTask.getResult() == null
-                                        || !profileTask.getResult().exists()) {
+                                Toast.makeText(MainActivity.this,
+                                        message,
+                                        Toast.LENGTH_LONG).show();
+                                return;
+                            }
 
-                                    mAuth.signOut();
+                            String uid = result.optString("uid", "");
+                            String fullName =
+                                    result.optString("fullName", "");
+                            String usernameFromServer =
+                                    result.optString("username", "");
+                            String accountType =
+                                    result.optString("accountType", "").trim();
 
-                                    Toast.makeText(this,
-                                            "Account profile not found.",
-                                            Toast.LENGTH_LONG).show();
-                                    return;
-                                }
+                            android.util.Log.d(
+                                    "LOGIN_DEBUG",
+                                    "Account type: [" + accountType + "]"
+                            );
 
-                                String accountType =
-                                        profileTask.getResult()
-                                                .child("accountType")
-                                                .getValue(String.class);
+                            if (uid.isEmpty()) {
+                                Toast.makeText(MainActivity.this,
+                                        "User ID is missing from server response.",
+                                        Toast.LENGTH_LONG).show();
+                                return;
+                            }
 
-                                if (accountType == null) {
-                                    mAuth.signOut();
-                                    Toast.makeText(this,
-                                            "Invalid account profile.",
-                                            Toast.LENGTH_LONG).show();
-                                    return;
-                                }
+                            getSharedPreferences(
+                                    "CanteenGoPrefs",
+                                    MODE_PRIVATE
+                            ).edit()
+                                    .putString("uid", uid)
+                                    .putString("fullName", fullName)
+                                    .putString("username", usernameFromServer)
+                                    .putString("accountType", accountType)
+                                    .apply();
 
-                                if (accountType.equals("Student")) {
+                            if (accountType.equalsIgnoreCase("Student")) {
 
-                                    Intent intent = new Intent(
-                                            MainActivity.this,
-                                            StudentDashboardActivity.class
-                                    );
+                                android.util.Log.d(
+                                        "LOGIN_DEBUG",
+                                        "Opening Student Dashboard"
+                                );
 
-                                    startActivity(intent);
-                                    finish();
+                                Intent intent = new Intent(
+                                        MainActivity.this,
+                                        StudentDashboardActivity.class
+                                );
 
-                                } else if (accountType.equals("Admin")) {
+                                startActivity(intent);
+                                finish();
 
-                                    Intent intent = new Intent(
-                                            MainActivity.this,
-                                            AdminDashboardActivity.class
-                                    );
+                            } else if (accountType.equalsIgnoreCase("Admin")) {
 
-                                    startActivity(intent);
-                                    finish();
+                                Intent intent = new Intent(
+                                        MainActivity.this,
+                                        AdminDashboardActivity.class
+                                );
 
-                                } else if (accountType.equals("Staff")
-                                        || accountType.equals("Professor")) {
+                                startActivity(intent);
+                                finish();
 
-                                    Toast.makeText(this,
-                                            accountType + " account recognized! Dashboard coming soon.",
-                                            Toast.LENGTH_LONG).show();
+                            } else if (accountType.equalsIgnoreCase("Staff")
+                                    || accountType.equalsIgnoreCase("Professor")) {
 
-                                } else {
-                                    mAuth.signOut();
+                                Toast.makeText(MainActivity.this,
+                                        accountType +
+                                                " dashboard coming soon.",
+                                        Toast.LENGTH_LONG).show();
 
-                                    Toast.makeText(this,
-                                            "Unknown account type.",
-                                            Toast.LENGTH_LONG).show();
-                                }
-                            });
-                });
+                            } else {
+
+                                Toast.makeText(MainActivity.this,
+                                        "Unknown account type: " + accountType,
+                                        Toast.LENGTH_LONG).show();
+                            }
+
+                        } catch (Exception e) {
+
+                            android.util.Log.e(
+                                    "LOGIN_DEBUG",
+                                    "Error processing login response",
+                                    e
+                            );
+
+                            Toast.makeText(MainActivity.this,
+                                    "Invalid server response.",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            });
+
+        } catch (Exception e) {
+
+            buttonLogin.setEnabled(true);
+
+            Toast.makeText(this,
+                    "Unable to prepare login request.",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 }
