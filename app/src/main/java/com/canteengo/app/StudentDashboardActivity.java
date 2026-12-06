@@ -1,4 +1,3 @@
-
 package com.canteengo.app;
 
 import android.app.Activity;
@@ -10,7 +9,6 @@ import android.widget.TextView;
 public class StudentDashboardActivity extends Activity {
 
     TextView textWelcome;
-
     Button buttonBrowseMenu;
     Button buttonMyOrders;
     Button buttonReceipts;
@@ -74,7 +72,7 @@ public class StudentDashboardActivity extends Activity {
                 MODE_PRIVATE
         ).getString("fullName", "Student");
 
-        textWelcome.setText("Hello, " + fullName + "!");
+        textWelcome.setText("Welcome, " + fullName + "!");
     }
 
     private void logoutUser() {

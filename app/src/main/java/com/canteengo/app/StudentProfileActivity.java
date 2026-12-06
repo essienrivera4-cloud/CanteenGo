@@ -5,24 +5,21 @@ import android.os.Bundle;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
+import org.json.JSONObject;
+import java.io.IOException;
 
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseReference;
+import okhttp3.*;
 
 public class StudentProfileActivity extends Activity {
 
-    TextView textProfileName;
-    TextView textProfileUsername;
-    TextView textProfileEmail;
-    TextView textProfileID;
-    TextView textProfileType;
+    private TextView textProfileName;
+    private TextView textProfileUsername;
+    private TextView textProfileEmail;
+    private TextView textProfileID;
+    private TextView textProfileType;
+    private Button buttonBackProfile;
 
-    Button buttonBackProfile;
-
-    DatabaseReference usersRef;
-    FirebaseAuth mAuth;
+    private final OkHttpClient client = new OkHttpClient();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,9 +34,6 @@ public class StudentProfileActivity extends Activity {
 
         buttonBackProfile = findViewById(R.id.buttonBackProfile);
 
-        mAuth = FirebaseAuth.getInstance();
-        usersRef = FirebaseHelper.getUsersReference();
-
         buttonBackProfile.setOnClickListener(v -> finish());
 
         loadProfile();
@@ -47,54 +41,88 @@ public class StudentProfileActivity extends Activity {
 
     private void loadProfile() {
 
-        FirebaseUser user = mAuth.getCurrentUser();
+        String uid = getSharedPreferences(
+                "CanteenGoPrefs", MODE_PRIVATE
+        ).getString("uid", "");
 
-        if (user == null) {
-            Toast.makeText(this,
+        if (uid.isEmpty()) {
+            Toast.makeText(
+                    this,
                     "Please log in again.",
-                    Toast.LENGTH_SHORT).show();
+                    Toast.LENGTH_SHORT
+            ).show();
+
             finish();
             return;
         }
 
-        usersRef.child(user.getUid()).get()
-                .addOnSuccessListener(snapshot -> {
+        String url = ApiConfig.BASE_URL
+                + "/api/auth/profile/" + uid;
 
-                    String name = snapshot.child("fullName")
-                            .getValue(String.class);
+        Request request = new Request.Builder()
+                .url(url)
+                .get()
+                .build();
 
-                    String username = snapshot.child("username")
-                            .getValue(String.class);
+        client.newCall(request).enqueue(new Callback() {
 
-                    String email = snapshot.child("email")
-                            .getValue(String.class);
+            @Override
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() ->
+                        Toast.makeText(
+                                StudentProfileActivity.this,
+                                "Could not connect to the server.",
+                                Toast.LENGTH_SHORT
+                        ).show()
+                );
+            }
 
-                    String schoolID = snapshot.child("institutionalId")
-                            .getValue(String.class);
+            @Override
+            public void onResponse(Call call, Response response)
+                    throws IOException {
 
-                    String accountType = snapshot.child("accountType")
-                            .getValue(String.class);
+                String responseBody = response.body() != null
+                        ? response.body().string()
+                        : "";
 
-                    textProfileName.setText(
-                            "Full Name: " + (name == null ? "Not available" : name));
+                if (!response.isSuccessful()) {
+                    runOnUiThread(() ->
+                            Toast.makeText(
+                                    StudentProfileActivity.this,
+                                    "Could not load profile.",
+                                    Toast.LENGTH_SHORT
+                            ).show()
+                    );
+                    return;
+                }
 
-                    textProfileUsername.setText(
-                            "Username: " + (username == null ? "Not set" : username));
+                try {
+                    JSONObject profile = new JSONObject(responseBody);
 
-                    textProfileEmail.setText(
-                            "Email: " + (email == null ? "Not available" : email));
+                    String name = profile.optString("fullName", "N/A");
+                    String username = profile.optString("username", "N/A");
+                    String email = profile.optString("email", "N/A");
+                    String schoolID = profile.optString("institutionalId", "N/A");
+                    String accountType = profile.optString("accountType", "N/A");
 
-                    textProfileID.setText(
-                            "School ID: " + (schoolID == null ? "Not available" : schoolID));
+                    runOnUiThread(() -> {
+                        textProfileName.setText(name);
+                        textProfileUsername.setText(username);
+                        textProfileEmail.setText(email);
+                        textProfileID.setText(schoolID);
+                        textProfileType.setText(accountType);
+                    });
 
-                    textProfileType.setText(
-                            "Account Type: " + (accountType == null ? "Not available" : accountType));
-                })
-                .addOnFailureListener(error -> {
-
-                    Toast.makeText(this,
-                            "Could not load profile.",
-                            Toast.LENGTH_SHORT).show();
-                });
+                } catch (Exception e) {
+                    runOnUiThread(() ->
+                            Toast.makeText(
+                                    StudentProfileActivity.this,
+                                    "Invalid profile data received.",
+                                    Toast.LENGTH_SHORT
+                            ).show()
+                    );
+                }
+            }
+        });
     }
 }

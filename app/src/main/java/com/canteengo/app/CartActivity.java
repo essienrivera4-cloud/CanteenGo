@@ -2,10 +2,7 @@ package com.canteengo.app;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.widget.*;
 import android.content.Intent;
 import android.graphics.Color;
 import android.view.Gravity;

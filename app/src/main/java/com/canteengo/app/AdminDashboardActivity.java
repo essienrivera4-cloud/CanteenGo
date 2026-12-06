@@ -7,8 +7,6 @@ import android.content.Intent;
 import android.widget.Button;
 import android.widget.Toast;
 
-import com.google.firebase.auth.FirebaseAuth;
-
 public class AdminDashboardActivity extends Activity {
 
     Button buttonManageMenu;
@@ -17,14 +15,10 @@ public class AdminDashboardActivity extends Activity {
     Button buttonManageUsers;
     Button buttonAdminLogout;
 
-    FirebaseAuth mAuth;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_admin_dashboard);
-
-        mAuth = FirebaseAuth.getInstance();
 
         buttonManageMenu = findViewById(R.id.buttonManageMenu);
         buttonManageOrders = findViewById(R.id.buttonManageOrders);
@@ -32,50 +26,40 @@ public class AdminDashboardActivity extends Activity {
         buttonManageUsers = findViewById(R.id.buttonManageUsers);
         buttonAdminLogout = findViewById(R.id.buttonAdminLogout);
 
-        buttonManageMenu.setOnClickListener(v -> {
-            Intent intent = new Intent(
-                    AdminDashboardActivity.this,
-                    ManageMenuActivity.class
-            );
-            startActivity(intent);
-        });
+        buttonManageMenu.setOnClickListener(v ->
+                openActivity(ManageMenuActivity.class));
 
-        Button buttonManageOrders = findViewById(R.id.buttonManageOrders);
+        buttonManageOrders.setOnClickListener(v ->
+                openActivity(ManageOrdersActivity.class));
 
-        buttonManageOrders.setOnClickListener(v -> {
-            Intent intent = new Intent(
-                    AdminDashboardActivity.this,
-                    ManageOrdersActivity.class
-            );
-            startActivity(intent);
-        });
+        buttonManagePayments.setOnClickListener(v ->
+                openActivity(ManagePaymentsActivity.class));
 
-        Button buttonManagePayments = findViewById(R.id.buttonManagePayments);
-
-        buttonManagePayments.setOnClickListener(v -> {
-            Intent intent = new Intent(
-                    AdminDashboardActivity.this,
-                    ManagePaymentsActivity.class
-            );
-            startActivity(intent);
-        });
-
-        Button buttonManageUsers = findViewById(R.id.buttonManageUsers);
-
-        buttonManageUsers.setOnClickListener(v -> {
-            Intent intent = new Intent(
-                    AdminDashboardActivity.this,
-                    ManageUsersActivity.class
-            );
-            startActivity(intent);
-        });
+        buttonManageUsers.setOnClickListener(v ->
+                openActivity(ManageUsersActivity.class));
 
         buttonAdminLogout.setOnClickListener(v -> logoutAdmin());
     }
 
+    private void openActivity(Class<?> activityClass) {
+        try {
+            Intent intent = new Intent(this, activityClass);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(
+                    this,
+                    "Unable to open this page.",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
     private void logoutAdmin() {
 
-        mAuth.signOut();
+        getSharedPreferences("CanteenGoPrefs", MODE_PRIVATE)
+                .edit()
+                .clear()
+                .apply();
 
         Intent intent = new Intent(
                 AdminDashboardActivity.this,

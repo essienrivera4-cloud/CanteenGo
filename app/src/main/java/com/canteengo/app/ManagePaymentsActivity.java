@@ -3,23 +3,26 @@ package com.canteengo.app;
 import android.app.Activity;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.ValueEventListener;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.io.IOException;
 import java.util.Locale;
+
+import okhttp3.*;
 
 public class ManagePaymentsActivity extends Activity {
 
     private LinearLayout paymentsContainer;
-    private DatabaseReference ordersRef;
+    private OkHttpClient client;
+
+    private static final MediaType JSON =
+            MediaType.get("application/json; charset=utf-8");
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -27,60 +30,102 @@ public class ManagePaymentsActivity extends Activity {
         setContentView(R.layout.activity_manage_payments);
 
         paymentsContainer = findViewById(R.id.paymentsContainer);
-        ordersRef = FirebaseHelper.getOrdersReference();
+        client = new OkHttpClient();
 
         loadPayments();
     }
 
     private void loadPayments() {
 
-        ordersRef.addValueEventListener(new ValueEventListener() {
+        Request request = new Request.Builder()
+                .url(ApiConfig.BASE_URL + "/api/orders")
+                .get()
+                .build();
+
+        client.newCall(request).enqueue(new Callback() {
 
             @Override
-            public void onDataChange(DataSnapshot snapshot) {
-
-                paymentsContainer.removeAllViews();
-
-                if (!snapshot.exists()) {
-                    addMessage("No payments found.");
-                    return;
-                }
-
-                for (DataSnapshot userSnapshot : snapshot.getChildren()) {
-
-                    String studentUid = userSnapshot.getKey();
-
-                    for (DataSnapshot orderSnapshot :
-                            userSnapshot.getChildren()) {
-
-                        displayPayment(studentUid, orderSnapshot);
-                    }
-                }
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() ->
+                        addMessage("Could not connect to the server."));
             }
 
             @Override
-            public void onCancelled(DatabaseError error) {
-                addMessage("Could not load payments: " +
-                        error.getMessage());
+            public void onResponse(Call call, Response response)
+                    throws IOException {
+
+                if (!response.isSuccessful()) {
+                    int code = response.code();
+                    response.close();
+
+                    runOnUiThread(() ->
+                            addMessage("Failed to load payments. Server error: "
+                                    + code));
+                    return;
+                }
+
+                String responseData = response.body() != null
+                        ? response.body().string()
+                        : "[]";
+
+                response.close();
+
+                try {
+                    JSONArray orders = new JSONArray(responseData);
+
+                    runOnUiThread(() -> displayPayments(orders));
+
+                } catch (Exception e) {
+                    runOnUiThread(() ->
+                            addMessage("Error reading payment information."));
+                }
             }
         });
     }
 
+    private void displayPayments(JSONArray orders) {
+
+        paymentsContainer.removeAllViews();
+
+        if (orders.length() == 0) {
+            addMessage("No payments found.");
+            return;
+        }
+
+        for (int i = 0; i < orders.length(); i++) {
+
+            try {
+                JSONObject order = orders.getJSONObject(i);
+
+                String orderId = order.optString("orderId", "N/A");
+                String studentUid = order.optString("userId", "N/A");
+                String paymentMethod =
+                        order.optString("paymentMethod", "N/A");
+                String paymentStatus =
+                        order.optString("paymentStatus", "Unpaid");
+
+                double total = order.optDouble("total", 0.0);
+
+                displayPayment(
+                        orderId,
+                        studentUid,
+                        paymentMethod,
+                        paymentStatus,
+                        total
+                );
+
+            } catch (Exception e) {
+                addMessage("Could not display one payment record.");
+            }
+        }
+    }
+
     private void displayPayment(
+            String orderId,
             String studentUid,
-            DataSnapshot orderSnapshot) {
-
-        String orderId = orderSnapshot.child("orderId")
-                .getValue(String.class);
-
-        String paymentMethod = orderSnapshot.child("paymentMethod")
-                .getValue(String.class);
-
-        String paymentStatus = orderSnapshot.child("paymentStatus")
-                .getValue(String.class);
-
-        Double total = orderSnapshot.child("total")
-                .getValue(Double.class);
+            String paymentMethod,
+            String paymentStatus,
+            double total) {
 
         TextView details = new TextView(this);
 
@@ -90,11 +135,7 @@ public class ManagePaymentsActivity extends Activity {
                         "\nPayment Method: " + paymentMethod +
                         "\nPayment Status: " + paymentStatus +
                         "\nTotal: ₱" +
-                        String.format(
-                                Locale.getDefault(),
-                                "%.2f",
-                                total != null ? total : 0.0
-                        )
+                        String.format(Locale.getDefault(), "%.2f", total)
         );
 
         details.setTextSize(16);
@@ -113,46 +154,118 @@ public class ManagePaymentsActivity extends Activity {
             markPaidButton.setBackgroundColor(0xFF16834A);
             markPaidButton.setGravity(Gravity.CENTER);
             markPaidButton.setPadding(12, 16, 12, 16);
+            markPaidButton.setClickable(true);
+            markPaidButton.setFocusable(true);
 
             paymentsContainer.addView(markPaidButton);
 
-            DatabaseReference orderRef = ordersRef
-                    .child(studentUid)
-                    .child(orderSnapshot.getKey());
-
             markPaidButton.setOnClickListener(v -> {
+                markPaidButton.setEnabled(false);
+                markPaidButton.setText("UPDATING...");
 
-                Map<String, Object> updates = new HashMap<>();
-                updates.put("paymentStatus", "Paid");
-
-                orderRef.updateChildren(updates)
-                        .addOnSuccessListener(unused ->
-                                Toast.makeText(
-                                        this,
-                                        "Payment marked as paid!",
-                                        Toast.LENGTH_SHORT
-                                ).show()
-                        )
-                        .addOnFailureListener(error ->
-                                Toast.makeText(
-                                        this,
-                                        "Update failed: " +
-                                                error.getMessage(),
-                                        Toast.LENGTH_LONG
-                                ).show()
-                        );
+                updatePaymentStatus(orderId, markPaidButton);
             });
         }
 
         TextView separator = new TextView(this);
-        separator.setText("------------------------------");
+        separator.setText("--------------------------------");
+        separator.setGravity(Gravity.CENTER);
+
         paymentsContainer.addView(separator);
     }
 
+    private void updatePaymentStatus(
+            String orderId,
+            TextView markPaidButton) {
+
+        try {
+            JSONObject json = new JSONObject();
+            json.put("paymentStatus", "Paid");
+
+            RequestBody body = RequestBody.create(
+                    json.toString(),
+                    JSON
+            );
+
+            Request request = new Request.Builder()
+                    .url(ApiConfig.BASE_URL
+                            + "/api/orders/" + orderId
+                            + "/payment-status")
+                    .put(body)
+                    .build();
+
+            client.newCall(request).enqueue(new Callback() {
+
+                @Override
+                public void onFailure(Call call, IOException e) {
+                    runOnUiThread(() -> {
+                        markPaidButton.setEnabled(true);
+                        markPaidButton.setText("MARK AS PAID");
+
+                        Toast.makeText(
+                                ManagePaymentsActivity.this,
+                                "Could not connect to the server.",
+                                Toast.LENGTH_LONG
+                        ).show();
+                    });
+                }
+
+                @Override
+                public void onResponse(Call call, Response response)
+                        throws IOException {
+
+                    boolean successful = response.isSuccessful();
+                    String message = response.body() != null
+                            ? response.body().string()
+                            : "";
+
+                    response.close();
+
+                    runOnUiThread(() -> {
+                        if (successful) {
+                            Toast.makeText(
+                                    ManagePaymentsActivity.this,
+                                    "Payment marked as paid!",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+
+                            loadPayments();
+
+                        } else {
+                            markPaidButton.setEnabled(true);
+                            markPaidButton.setText("MARK AS PAID");
+
+                            Toast.makeText(
+                                    ManagePaymentsActivity.this,
+                                    "Payment update failed: " + message,
+                                    Toast.LENGTH_LONG
+                            ).show();
+                        }
+                    });
+                }
+            });
+
+        } catch (Exception e) {
+            markPaidButton.setEnabled(true);
+            markPaidButton.setText("MARK AS PAID");
+
+            Toast.makeText(
+                    this,
+                    "Error updating payment.",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
     private void addMessage(String message) {
+
+        paymentsContainer.removeAllViews();
+
         TextView text = new TextView(this);
         text.setText(message);
         text.setTextSize(16);
+        text.setPadding(12, 16, 12, 16);
+
         paymentsContainer.addView(text);
     }
 }

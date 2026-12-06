@@ -4,19 +4,20 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.ValueEventListener;
-import com.google.firebase.database.DatabaseError;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
+import java.io.IOException;
 import java.util.Locale;
+
+import okhttp3.*;
 
 public class MyOrdersActivity extends Activity {
 
     private LinearLayout ordersContainer;
-    private DatabaseReference ordersRef;
+    private final OkHttpClient client = new OkHttpClient();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -25,83 +26,124 @@ public class MyOrdersActivity extends Activity {
 
         ordersContainer = findViewById(R.id.ordersContainer);
 
-        String uid = FirebaseAuth.getInstance()
-                .getCurrentUser().getUid();
+        String uid = getSharedPreferences("CanteenGoPrefs", MODE_PRIVATE)
+                .getString("uid", null);
 
-        ordersRef = FirebaseHelper.getOrdersReference().child(uid);
+        if (uid == null || uid.isEmpty()) {
+            Toast.makeText(this, "Please log in again.",
+                    Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
 
-        loadOrders();
+        loadOrders(uid);
     }
 
-    private void loadOrders() {
+    private void loadOrders(String uid) {
 
-        ordersRef.addValueEventListener(new ValueEventListener() {
+        String url = ApiConfig.BASE_URL + "/api/orders/" + uid;
+
+        Request request = new Request.Builder()
+                .url(url)
+                .get()
+                .build();
+
+        client.newCall(request).enqueue(new Callback() {
 
             @Override
-            public void onDataChange(DataSnapshot snapshot) {
-
-                ordersContainer.removeAllViews();
-
-                if (!snapshot.exists()) {
-                    addMessage("You have no orders yet.");
-                    return;
-                }
-
-                for (DataSnapshot orderSnapshot : snapshot.getChildren()) {
-
-                    String orderId = orderSnapshot.child("orderId")
-                            .getValue(String.class);
-
-                    String status = orderSnapshot.child("status")
-                            .getValue(String.class);
-
-                    String payment = orderSnapshot.child("paymentMethod")
-                            .getValue(String.class);
-
-                    Double total = orderSnapshot.child("total")
-                            .getValue(Double.class);
-
-                    TextView orderDetails = new TextView(
-                            MyOrdersActivity.this);
-
-                    orderDetails.setText(
-                            "Order ID: " + orderId +
-                                    "\nStatus: " + status +
-                                    "\nPayment: " + payment +
-                                    "\nTotal: ₱" +
-                                    String.format(
-                                            Locale.getDefault(),
-                                            "%.2f",
-                                            total != null ? total : 0.0
-                                    )
-                    );
-
-                    orderDetails.setTextSize(16);
-                    orderDetails.setPadding(16, 20, 16, 20);
-
-                    ordersContainer.addView(orderDetails);
-
-                    TextView separator = new TextView(
-                            MyOrdersActivity.this);
-
-                    separator.setText("------------------------------");
-                    ordersContainer.addView(separator);
-                }
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() ->
+                        addMessage("Could not connect to the server.")
+                );
             }
 
             @Override
-            public void onCancelled(DatabaseError error) {
-                addMessage("Could not load orders: " +
-                        error.getMessage());
+            public void onResponse(Call call, Response response)
+                    throws IOException {
+
+                if (!response.isSuccessful()) {
+                    response.close();
+
+                    runOnUiThread(() ->
+                            addMessage("Could not load your orders.")
+                    );
+                    return;
+                }
+
+                String result = response.body() != null
+                        ? response.body().string()
+                        : "[]";
+
+                response.close();
+
+                try {
+                    JSONArray orders = new JSONArray(result);
+
+                    runOnUiThread(() -> displayOrders(orders));
+
+                } catch (Exception e) {
+                    runOnUiThread(() ->
+                            addMessage("Error reading orders.")
+                    );
+                }
             }
         });
     }
 
+    private void displayOrders(JSONArray orders) {
+
+        ordersContainer.removeAllViews();
+
+        if (orders.length() == 0) {
+            addMessage("You have no orders yet.");
+            return;
+        }
+
+        for (int i = 0; i < orders.length(); i++) {
+
+            try {
+                JSONObject order = orders.getJSONObject(i);
+
+                String orderId = order.optString("orderId", "N/A");
+                String status = order.optString("status", "N/A");
+                String payment = order.optString("paymentMethod", "N/A");
+                double total = order.optDouble("total", 0.0);
+
+                TextView orderDetails = new TextView(this);
+
+                orderDetails.setText(
+                        "Order ID: " + orderId +
+                                "\nStatus: " + status +
+                                "\nPayment: " + payment +
+                                "\nTotal: ₱" +
+                                String.format(Locale.getDefault(), "%.2f", total)
+                );
+
+                orderDetails.setTextSize(16);
+                orderDetails.setPadding(16, 20, 16, 20);
+
+                ordersContainer.addView(orderDetails);
+
+                TextView separator = new TextView(this);
+                separator.setText("------------------------------");
+
+                ordersContainer.addView(separator);
+
+            } catch (Exception e) {
+                addMessage("Unable to display an order.");
+            }
+        }
+    }
+
     private void addMessage(String message) {
+
+        ordersContainer.removeAllViews();
+
         TextView text = new TextView(this);
         text.setText(message);
         text.setTextSize(16);
         text.setPadding(12, 16, 12, 16);
+
         ordersContainer.addView(text);
     }
 }

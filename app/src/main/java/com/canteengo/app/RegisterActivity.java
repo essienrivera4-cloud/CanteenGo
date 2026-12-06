@@ -1,28 +1,16 @@
-
 package com.canteengo.app;
 
 import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
 import android.util.Patterns;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.Spinner;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.widget.*;
 
 import org.json.JSONObject;
 
 import java.io.IOException;
 
-import okhttp3.Call;
-import okhttp3.Callback;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
+import okhttp3.*;
 
 public class RegisterActivity extends Activity {
 
@@ -132,7 +120,7 @@ public class RegisterActivity extends Activity {
             json.put("fullName", name);
             json.put("username", username);
             json.put("email", email);
-            json.put("institutionalId", userID);
+            json.put("ID", userID);
             json.put("accountType", accountType);
             json.put("password", password);
 
