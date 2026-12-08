@@ -1,3 +1,4 @@
+
 package com.canteengo.app;
 
 import android.app.Activity;
@@ -6,6 +7,9 @@ import android.widget.*;
 import android.content.Intent;
 import android.graphics.Color;
 import android.view.ViewGroup;
+import android.view.Gravity;
+
+import com.bumptech.glide.Glide;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -19,6 +23,9 @@ public class BrowseMenuActivity extends Activity {
     private LinearLayout studentFoodList;
     private Button buttonViewCart;
     private final OkHttpClient client = new OkHttpClient();
+
+    private final String FOOD_IMAGE_URL =
+            ApiConfig.BASE_URL + "/api/food-images";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -97,6 +104,20 @@ public class BrowseMenuActivity extends Activity {
                                 String description =
                                         food.optString("description", "");
 
+                                String imageUrl =
+                                        food.optString("imageUrl", "");
+
+                                String imageId = food.isNull("imageId")
+                                        ? ""
+                                        : food.optString("imageId", "").trim();
+
+                                android.util.Log.d("CanteenGoImage",
+                                        "imageId=[" + imageId + "], imageUrl=[" + imageUrl + "]");
+
+                                if (imageId.equals("null")) {
+                                    imageId = "";
+                                }
+
                                 double price = food.optDouble("price", 0.0);
 
                                 boolean available =
@@ -111,7 +132,9 @@ public class BrowseMenuActivity extends Activity {
                                         name,
                                         description,
                                         price,
-                                        available
+                                        available,
+                                        imageUrl,
+                                        imageId
                                 );
 
                             } catch (Exception e) {
@@ -139,7 +162,44 @@ public class BrowseMenuActivity extends Activity {
             String name,
             String description,
             double price,
-            boolean available) {
+            boolean available,
+            String imageUrl,
+            String imageId) {
+
+        ImageView foodImage = new ImageView(this);
+
+        LinearLayout.LayoutParams imageParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        220
+                );
+
+        foodImage.setLayoutParams(imageParams);
+        foodImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+
+        if (imageId != null
+                && imageId.matches("^[a-fA-F0-9]{24}$")) {
+
+            Glide.with(this)
+                    .load(FOOD_IMAGE_URL + "/" + imageId)
+                    .placeholder(android.R.drawable.ic_menu_gallery)
+                    .error(android.R.drawable.ic_menu_gallery)
+                    .into(foodImage);
+
+        } else if (imageUrl != null && !imageUrl.trim().isEmpty()) {
+
+            Glide.with(this)
+                    .load(imageUrl.trim())
+                    .placeholder(android.R.drawable.ic_menu_gallery)
+                    .error(android.R.drawable.ic_menu_gallery)
+                    .into(foodImage);
+
+        } else {
+
+            foodImage.setImageResource(
+                    android.R.drawable.ic_menu_gallery
+            );
+        }
 
         TextView foodDetails = new TextView(this);
 
@@ -175,6 +235,85 @@ public class BrowseMenuActivity extends Activity {
             addButton.setEnabled(false);
         }
 
+        FrameLayout imageFrame = new FrameLayout(this);
+
+        LinearLayout.LayoutParams frameParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        220
+                );
+
+        imageFrame.setLayoutParams(frameParams);
+
+        foodImage.setLayoutParams(
+                new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                )
+        );
+
+        imageFrame.addView(foodImage);
+
+        ImageButton expandButton = new ImageButton(this);
+
+        expandButton.setImageResource(
+                android.R.drawable.ic_menu_view
+        );
+
+        expandButton.setBackgroundColor(
+                Color.WHITE
+        );
+
+        FrameLayout.LayoutParams expandParams =
+                new FrameLayout.LayoutParams(
+                        48,
+                        48,
+                        Gravity.TOP | Gravity.END
+                );
+
+        expandParams.setMargins(0, 12, 12, 0);
+
+        expandButton.setLayoutParams(expandParams);
+
+        expandButton.setOnClickListener(v -> {
+
+            String fullImageSource = null;
+
+            if (imageId != null
+                    && imageId.matches("^[a-fA-F0-9]{24}$")) {
+
+                fullImageSource = FOOD_IMAGE_URL + "/" + imageId;
+
+            } else if (imageUrl != null
+                    && !imageUrl.trim().isEmpty()) {
+
+                fullImageSource = imageUrl.trim();
+            }
+
+            if (fullImageSource != null) {
+
+                Intent intent = new Intent(
+                        BrowseMenuActivity.this,
+                        FullScreenImageActivity.class
+                );
+
+                intent.putExtra("imageSource", fullImageSource);
+
+                startActivity(intent);
+
+            } else {
+
+                Toast.makeText(
+                        BrowseMenuActivity.this,
+                        "No food image available.",
+                        Toast.LENGTH_SHORT
+                ).show();
+            }
+        });
+
+        imageFrame.addView(expandButton);
+
+        studentFoodList.addView(imageFrame);
         studentFoodList.addView(foodDetails);
         studentFoodList.addView(addButton);
     }

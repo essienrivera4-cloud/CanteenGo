@@ -48,6 +48,8 @@
 
         <EditText
             android:id="@+id/editTextID"
+            android:textColor="#202820"
+            android:textColorHint="#808080"
             android:layout_width="match_parent"
             android:layout_height="55dp"
             android:hint="Username / Email"
@@ -59,6 +61,8 @@
 
         <EditText
             android:id="@+id/editTextPassword"
+            android:textColor="#202820"
+            android:textColorHint="#808080"
             android:layout_width="match_parent"
             android:layout_height="55dp"
             android:hint="Password"

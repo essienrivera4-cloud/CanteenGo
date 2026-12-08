@@ -2,13 +2,14 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F6FA">
+    android:background="#F3F7F3"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="20dp">
 
         <TextView
             android:layout_width="wrap_content"
@@ -18,40 +19,93 @@
             android:textStyle="bold"
             android:textColor="#222222" />
 
-        <EditText
-            android:id="@+id/editFoodName"
-            android:layout_width="match_parent"
+        <TextView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:hint="Food Name"
-            android:inputType="textCapWords" />
+            android:layout_marginTop="4dp"
+            android:text="Add and manage your canteen food items."
+            android:textSize="14sp"
+            android:textColor="#666666" />
 
-        <EditText
-            android:id="@+id/editFoodDescription"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Food Description"
-            android:inputType="textCapSentences" />
+            android:layout_marginTop="20dp"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:background="#FFFFFF">
 
-        <EditText
-            android:id="@+id/editFoodPrice"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Food Price"
-            android:inputType="numberDecimal" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Add New Food"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="#222222"
+                android:layout_marginBottom="12dp" />
 
-        <Button
-            android:id="@+id/buttonAddFood"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Add Food Item" />
+            <EditText
+                android:id="@+id/editFoodName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Food Name"
+                android:inputType="textCapWords" />
+
+            <EditText
+                android:id="@+id/editFoodDescription"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Food Description"
+                android:inputType="textCapSentences" />
+
+            <EditText
+                android:id="@+id/editFoodPrice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Food Price"
+                android:inputType="numberDecimal" />
+
+            <Button
+                android:id="@+id/buttonChooseFoodImage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Choose Food Image"
+                android:textColor="#FFFFFF"
+                android:backgroundTint="#16834A" />
+
+            <ImageView
+                android:id="@+id/imageFoodPreview"
+                android:layout_width="match_parent"
+                android:layout_height="180dp"
+                android:layout_marginTop="12dp"
+                android:background="#EEEEEE"
+                android:scaleType="centerCrop"
+                android:contentDescription="Selected food image preview" />
+
+            <EditText
+                android:id="@+id/editFoodImageUrl"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Food Image URL (optional)"
+                android:inputType="textUri" />
+
+            <Button
+                android:id="@+id/buttonAddFood"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Add Food"
+                android:textColor="#FFFFFF"
+                android:backgroundTint="#16834A" />
+
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="28dp"
-            android:text="Available Food Items"
+            android:layout_marginTop="24dp"
+            android:text="All Food Items"
             android:textSize="20sp"
             android:textStyle="bold"
             android:textColor="#222222" />
