@@ -74,6 +74,22 @@
             android:name=".FullScreenImageActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
+            android:name=".ResetPasswordActivity"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="canteengo"
+                    android:host="reset-password" />
+            </intent-filter>
+
+        </activity>
     </application>
 
 </manifest>

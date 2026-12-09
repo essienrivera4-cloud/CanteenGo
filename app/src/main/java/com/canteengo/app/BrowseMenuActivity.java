@@ -6,8 +6,7 @@ import android.os.Bundle;
 import android.widget.*;
 import android.content.Intent;
 import android.graphics.Color;
-import android.view.ViewGroup;
-import android.view.Gravity;
+import android.view.*;
 
 import com.bumptech.glide.Glide;
 
@@ -22,6 +21,17 @@ public class BrowseMenuActivity extends Activity {
 
     private LinearLayout studentFoodList;
     private Button buttonViewCart;
+    private final String[] foodCategories = {
+            "Main Course",
+            "Side Course",
+            "Drinks",
+            "Desserts",
+            "Caffeine"
+    };
+
+    private LinearLayout[] categoryFoodContainers =
+            new LinearLayout[foodCategories.length];
+
     private final OkHttpClient client = new OkHttpClient();
 
     private final String FOOD_IMAGE_URL =
@@ -88,12 +98,14 @@ public class BrowseMenuActivity extends Activity {
                     JSONArray menuArray = new JSONArray(responseData);
 
                     runOnUiThread(() -> {
-                        studentFoodList.removeAllViews();
+                        setupCategorySections();
 
                         if (menuArray.length() == 0) {
                             addMessage("No food items available yet.");
                             return;
                         }
+
+                        int validItemCount = 0;
 
                         for (int i = 0; i < menuArray.length(); i++) {
                             try {
@@ -127,6 +139,18 @@ public class BrowseMenuActivity extends Activity {
                                     continue;
                                 }
 
+                                String category = food.optString("category", "Main Course");
+
+                                if (category == null
+                                        || category.trim().isEmpty()
+                                        || category.equals("null")
+                                        || !java.util.Arrays.asList(foodCategories).contains(category)) {
+                                    category = "Main Course";
+                                }
+
+                                int categoryIndex = java.util.Arrays.asList(foodCategories)
+                                        .indexOf(category);
+
                                 addFoodItem(
                                         itemId,
                                         name,
@@ -134,15 +158,18 @@ public class BrowseMenuActivity extends Activity {
                                         price,
                                         available,
                                         imageUrl,
-                                        imageId
+                                        imageId,
+                                        categoryFoodContainers[categoryIndex]
                                 );
+
+                                validItemCount++;
 
                             } catch (Exception e) {
                                 e.printStackTrace();
                             }
                         }
 
-                        if (studentFoodList.getChildCount() == 0) {
+                        if (validItemCount == 0) {
                             addMessage("No valid food items found.");
                         }
                     });
@@ -157,6 +184,73 @@ public class BrowseMenuActivity extends Activity {
         });
     }
 
+    private void setupCategorySections() {
+
+        studentFoodList.removeAllViews();
+
+        for (int i = 0; i < foodCategories.length; i++) {
+
+            LinearLayout categorySection = new LinearLayout(this);
+            categorySection.setOrientation(LinearLayout.VERTICAL);
+
+            LinearLayout header = new LinearLayout(this);
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(16, 16, 16, 16);
+            header.setBackgroundColor(Color.parseColor("#E8F5E9"));
+
+            TextView categoryTitle = new TextView(this);
+            categoryTitle.setText(foodCategories[i]);
+            categoryTitle.setTextSize(18);
+            categoryTitle.setTextColor(Color.BLACK);
+            categoryTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            categoryTitle.setLayoutParams(new LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1
+            ));
+
+            TextView arrow = new TextView(this);
+            arrow.setText("▶");
+            arrow.setTextSize(18);
+            arrow.setTextColor(Color.BLACK);
+
+            header.addView(categoryTitle);
+            header.addView(arrow);
+
+            LinearLayout foodContainer = new LinearLayout(this);
+            foodContainer.setOrientation(LinearLayout.VERTICAL);
+            foodContainer.setVisibility(View.GONE);
+
+            categoryFoodContainers[i] = foodContainer;
+
+            header.setOnClickListener(v -> {
+
+                if (foodContainer.getVisibility() == View.GONE) {
+                    foodContainer.setVisibility(View.VISIBLE);
+                    arrow.setText("▼");
+                } else {
+                    foodContainer.setVisibility(View.GONE);
+                    arrow.setText("▶");
+                }
+            });
+
+            LinearLayout.LayoutParams sectionParams =
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                    );
+
+            sectionParams.setMargins(0, 0, 0, 12);
+
+            categorySection.setLayoutParams(sectionParams);
+            categorySection.addView(header);
+            categorySection.addView(foodContainer);
+
+            studentFoodList.addView(categorySection);
+        }
+    }
+
     private void addFoodItem(
             String itemId,
             String name,
@@ -164,7 +258,8 @@ public class BrowseMenuActivity extends Activity {
             double price,
             boolean available,
             String imageUrl,
-            String imageId) {
+            String imageId,
+            LinearLayout targetContainer) {
 
         ImageView foodImage = new ImageView(this);
 
@@ -313,9 +408,9 @@ public class BrowseMenuActivity extends Activity {
 
         imageFrame.addView(expandButton);
 
-        studentFoodList.addView(imageFrame);
-        studentFoodList.addView(foodDetails);
-        studentFoodList.addView(addButton);
+        targetContainer.addView(imageFrame);
+        targetContainer.addView(foodDetails);
+        targetContainer.addView(addButton);
     }
 
     private void addMessage(String message) {

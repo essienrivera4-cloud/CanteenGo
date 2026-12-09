@@ -47,7 +47,7 @@ public class ManageOrdersActivity extends Activity {
         addMessage("Loading orders...");
 
         Request request = new Request.Builder()
-                .url(ApiConfig.BASE_URL + "/api/orders")
+                .url(ApiConfig.BASE_URL + "/api/orders/admin")
                 .get()
                 .build();
 
@@ -116,17 +116,74 @@ public class ManageOrdersActivity extends Activity {
         String paymentStatus = order.optString("paymentStatus", "Unpaid");
         double total = order.optDouble("total", 0.0);
 
+        // Customer information
+        String fullName = order.optString("fullName", "Unknown User");
+        String username = order.optString("username", "N/A");
+        String schoolId = order.optString("institutionalId", "N/A");
+        String accountType = order.optString("accountType", "N/A");
+
+// Food items
+        StringBuilder itemsText = new StringBuilder();
+        JSONArray items = order.optJSONArray("items");
+
+        if (items != null) {
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+
+                if (item != null) {
+                    String foodName = item.optString("name", "Unknown Food");
+                    int quantity = item.optInt("quantity", 0);
+                    double subtotal = item.optDouble("subtotal", 0.0);
+
+                    itemsText.append("\n• ")
+                            .append(foodName)
+                            .append(" x ")
+                            .append(quantity)
+                            .append(" - ₱")
+                            .append(String.format(java.util.Locale.getDefault(),
+                                    "%.2f", subtotal));
+                }
+            }
+        }
+
+        if (itemsText.length() == 0) {
+            itemsText.append("\nNo food items found.");
+        }
+
+// Order date
+        String orderDate = "N/A";
+        Object dateValue = order.opt("createdAt");
+
+        if (dateValue instanceof Number) {
+            long timestamp = ((Number) dateValue).longValue();
+
+            orderDate = new java.text.SimpleDateFormat(
+                    "MMM dd, yyyy hh:mm a",
+                    java.util.Locale.getDefault()
+            ).format(new java.util.Date(timestamp));
+        } else if (dateValue != null && !JSONObject.NULL.equals(dateValue)) {
+            orderDate = dateValue.toString();
+        }
+
         TextView orderDetails = new TextView(this);
 
         orderDetails.setText(
                 "Order ID: " + orderId +
-                        "\nStudent UID: " + studentUid +
-                        "\nPayment: " + payment +
+                        "\nDate: " + orderDate +
+                        "\n\nCUSTOMER INFORMATION" +
+                        "\nFull Name: " + fullName +
+                        "\nUsername: " + username +
+                        "\nSchool ID: " + schoolId +
+                        "\nAccount Type: " + accountType +
+                        "\n\nORDER ITEMS" + itemsText +
+                        "\n\nPayment: " + payment +
                         "\nPayment Status: " + paymentStatus +
-                        "\nTotal: ₱" + String.format("%.2f", total)
+                        "\nTotal: ₱" + String.format(
+                        java.util.Locale.getDefault(), "%.2f", total)
         );
 
         orderDetails.setTextSize(16);
+        orderDetails.setTextColor(0xFF000000);
         orderDetails.setPadding(12, 16, 12, 8);
 
         adminOrdersContainer.addView(orderDetails);
@@ -249,7 +306,9 @@ public class ManageOrdersActivity extends Activity {
         TextView text = new TextView(this);
         text.setText(message);
         text.setTextSize(16);
+        text.setTextColor(0xFF000000);
         text.setPadding(12, 16, 12, 16);
         adminOrdersContainer.addView(text);
+
     }
 }

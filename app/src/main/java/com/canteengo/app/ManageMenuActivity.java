@@ -26,6 +26,16 @@ public class ManageMenuActivity extends Activity {
     private EditText editFoodName;
     private EditText editFoodDescription;
     private EditText editFoodPrice;
+    private Spinner spinnerFoodCategory;
+    private ScrollView manageMenuScrollView;
+
+    private final String[] foodCategories = {
+            "Main Course",
+            "Side Course",
+            "Drinks",
+            "Desserts",
+            "Caffeine"
+    };
 
     private Button buttonAddFood;
     private Button buttonChooseFoodImage;
@@ -61,6 +71,21 @@ public class ManageMenuActivity extends Activity {
         editFoodImageUrl = findViewById(R.id.editFoodImageUrl);
         editFoodDescription = findViewById(R.id.editFoodDescription);
         editFoodPrice = findViewById(R.id.editFoodPrice);
+
+        spinnerFoodCategory = findViewById(R.id.spinnerFoodCategory);
+        manageMenuScrollView = findViewById(R.id.manageMenuScrollView);
+
+        ArrayAdapter<String> categoryAdapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                foodCategories
+        );
+
+        categoryAdapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item
+        );
+
+        spinnerFoodCategory.setAdapter(categoryAdapter);
 
         buttonAddFood = findViewById(R.id.buttonAddFood);
         buttonChooseFoodImage = findViewById(R.id.buttonChooseFoodImage);
@@ -250,6 +275,7 @@ public class ManageMenuActivity extends Activity {
         String description = editFoodDescription.getText().toString().trim();
         String priceText = editFoodPrice.getText().toString().trim();
         String imageUrl = editFoodImageUrl.getText().toString().trim();
+        String category = spinnerFoodCategory.getSelectedItem().toString();
 
         if (!validateFields(name, description, priceText)) {
             return;
@@ -272,6 +298,7 @@ public class ManageMenuActivity extends Activity {
                     food.put("description", description);
                     food.put("price", Double.parseDouble(priceText));
                     food.put("available", true);
+                    food.put("category", category);
 
                     if (imageId != null) {
                         food.put("imageId", imageId);
@@ -305,6 +332,7 @@ public class ManageMenuActivity extends Activity {
         String description = editFoodDescription.getText().toString().trim();
         String priceText = editFoodPrice.getText().toString().trim();
         String imageUrl = editFoodImageUrl.getText().toString().trim();
+        String category = spinnerFoodCategory.getSelectedItem().toString();
 
         if (!validateFields(name, description, priceText)) {
             return;
@@ -328,6 +356,7 @@ public class ManageMenuActivity extends Activity {
                         food.put("description", description);
                         food.put("price", Double.parseDouble(priceText));
                         food.put("available", editingItemAvailable);
+                        food.put("category", category);
 
                         if (imageId != null) {
                             food.put("imageId", imageId);
@@ -422,6 +451,16 @@ public class ManageMenuActivity extends Activity {
             String description = food.optString("description", "");
             String imageUrl = food.optString("imageUrl", "");
             String imageId = food.optString("imageId", "");
+            String category = food.optString("category", "Main Course");
+
+            if (category == null
+                    || category.trim().isEmpty()
+                    || category.equals("null")
+                    || !java.util.Arrays.asList(foodCategories).contains(category)) {
+                category = "Main Course";
+            }
+
+            final String foodCategory = category;
 
             double price = food.optDouble("price", 0);
             boolean available = food.optBoolean("available", true);
@@ -487,7 +526,8 @@ public class ManageMenuActivity extends Activity {
                             price,
                             available,
                             imageUrl,
-                            imageId
+                            imageId,
+                            foodCategory
                     )
             );
 
@@ -506,7 +546,8 @@ public class ManageMenuActivity extends Activity {
                             name,
                             description,
                             price,
-                            available
+                            available,
+                            foodCategory
                     )
             );
 
@@ -613,7 +654,8 @@ public class ManageMenuActivity extends Activity {
             double price,
             boolean available,
             String imageUrl,
-            String imageId) {
+            String imageId,
+            String category) {
 
         editingItemId = itemId;
         editingItemAvailable = available;
@@ -621,6 +663,16 @@ public class ManageMenuActivity extends Activity {
         editFoodName.setText(name);
         editFoodDescription.setText(description);
         editFoodPrice.setText(String.valueOf(price));
+        int categoryPosition = 0;
+
+        for (int i = 0; i < foodCategories.length; i++) {
+            if (foodCategories[i].equals(category)) {
+                categoryPosition = i;
+                break;
+            }
+        }
+
+        spinnerFoodCategory.setSelection(categoryPosition);
         editFoodImageUrl.setText(imageUrl);
 
         selectedImageUri = null;
@@ -648,6 +700,12 @@ public class ManageMenuActivity extends Activity {
         }
 
         buttonAddFood.setText("Save Changes");
+
+        editFoodName.requestFocus();
+
+        manageMenuScrollView.post(() ->
+                manageMenuScrollView.smoothScrollTo(0, 0)
+        );
     }
 
     // CHANGE AVAILABILITY
@@ -656,7 +714,8 @@ public class ManageMenuActivity extends Activity {
             String name,
             String description,
             double price,
-            boolean currentlyAvailable) {
+            boolean currentlyAvailable,
+            String category) {
 
         try {
             JSONObject food = new JSONObject();
@@ -665,6 +724,7 @@ public class ManageMenuActivity extends Activity {
             food.put("description", description);
             food.put("price", price);
             food.put("available", !currentlyAvailable);
+            food.put("category", category);
 
             sendRequest(
                     "PUT",
@@ -791,6 +851,7 @@ public class ManageMenuActivity extends Activity {
         editFoodName.setText("");
         editFoodDescription.setText("");
         editFoodPrice.setText("");
+        spinnerFoodCategory.setSelection(0);
         editFoodImageUrl.setText("");
 
         selectedImageUri = null;

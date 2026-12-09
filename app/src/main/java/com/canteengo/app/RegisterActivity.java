@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.content.Intent;
 import android.util.Patterns;
 import android.widget.*;
+import android.view.View;
 
 import org.json.JSONObject;
 
@@ -40,13 +41,48 @@ public class RegisterActivity extends Activity {
         buttonRegister = findViewById(R.id.buttonRegister);
         textBackLogin = findViewById(R.id.textBackLogin);
 
+        //registration input text
+        editName.setTextColor(0xFF000000);
+        editUsername.setTextColor(0xFF000000);
+        editEmail.setTextColor(0xFF000000);
+        editID.setTextColor(0xFF000000);
+        editPassword.setTextColor(0xFF000000);
+        editConfirmPassword.setTextColor(0xFF000000);
+
+        //placeholder text
+        editName.setHintTextColor(0xFF757575);
+        editUsername.setHintTextColor(0xFF757575);
+        editEmail.setHintTextColor(0xFF757575);
+        editID.setHintTextColor(0xFF757575);
+        editPassword.setHintTextColor(0xFF757575);
+        editConfirmPassword.setHintTextColor(0xFF757575);
+
         String[] accountTypes = {"Student", "Staff", "Professor"};
 
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
                 this,
                 android.R.layout.simple_spinner_item,
                 accountTypes
-        );
+        ) {
+            @Override
+            public View getView(int position, View convertView,
+                                android.view.ViewGroup parent) {
+                TextView text = (TextView) super.getView(
+                        position, convertView, parent);
+                text.setTextColor(0xFF000000);
+                return text;
+            }
+
+            @Override
+            public View getDropDownView(int position, View convertView,
+                                        android.view.ViewGroup parent) {
+                TextView text = (TextView) super.getDropDownView(
+                        position, convertView, parent);
+                text.setTextColor(0xFF000000);
+                text.setBackgroundColor(0xFFFFFFFF);
+                return text;
+            }
+        };
 
         adapter.setDropDownViewResource(
                 android.R.layout.simple_spinner_dropdown_item
@@ -120,7 +156,7 @@ public class RegisterActivity extends Activity {
             json.put("fullName", name);
             json.put("username", username);
             json.put("email", email);
-            json.put("ID", userID);
+            json.put("institutionalId", userID);
             json.put("accountType", accountType);
             json.put("password", password);
 

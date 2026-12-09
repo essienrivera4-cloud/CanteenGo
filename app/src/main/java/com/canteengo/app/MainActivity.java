@@ -1,12 +1,14 @@
 package com.canteengo.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.content.Intent;
 import android.text.method.PasswordTransformationMethod;
 import android.text.method.HideReturnsTransformationMethod;
 import android.view.MotionEvent;
 import android.widget.*;
+
 
 import org.json.JSONObject;
 
@@ -52,9 +54,7 @@ public class MainActivity extends Activity {
         });
 
         textForgotPassword.setOnClickListener(v ->
-                Toast.makeText(this,
-                        "Password reset is not available yet.",
-                        Toast.LENGTH_LONG).show()
+                showForgotPasswordDialog()
         );
 
         editTextPassword.setOnTouchListener((view, event) -> {
@@ -265,6 +265,102 @@ public class MainActivity extends Activity {
 
             Toast.makeText(this,
                     "Unable to prepare login request.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showForgotPasswordDialog() {
+
+        EditText emailInput = new EditText(this);
+        emailInput.setHint("Enter your registered email");
+        emailInput.setInputType(
+                android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        );
+
+        int padding = (int) (20 * getResources().getDisplayMetrics().density);
+        emailInput.setPadding(padding, padding, padding, padding);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Forgot Password?")
+                .setMessage("Enter the email address linked to your CanteenGo account.")
+                .setView(emailInput)
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("SEND RESET LINK", (dialog, which) -> {
+
+                    String email = emailInput.getText().toString().trim();
+
+                    if (email.isEmpty()) {
+                        Toast.makeText(this,
+                                "Please enter your email.",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    requestPasswordReset(email);
+                })
+                .show();
+    }
+
+
+    private void requestPasswordReset(String email) {
+
+        try {
+            JSONObject json = new JSONObject();
+            json.put("email", email);
+
+            RequestBody body = RequestBody.create(
+                    json.toString(),
+                    JSON
+            );
+
+            Request request = new Request.Builder()
+                    .url(ApiConfig.BASE_URL + "/api/auth/forgot-password")
+                    .post(body)
+                    .build();
+
+            client.newCall(request).enqueue(new Callback() {
+
+                @Override
+                public void onFailure(Call call, IOException e) {
+
+                    runOnUiThread(() ->
+                            Toast.makeText(MainActivity.this,
+                                    "Connection error. Please try again.",
+                                    Toast.LENGTH_LONG).show()
+                    );
+                }
+
+                @Override
+                public void onResponse(Call call, Response response)
+                        throws IOException {
+
+                    boolean successful = response.isSuccessful();
+                    String responseBody = response.body() != null
+                            ? response.body().string()
+                            : "";
+
+                    response.close();
+
+                    runOnUiThread(() -> {
+
+                        if (successful) {
+                            Toast.makeText(MainActivity.this,
+                                    "If an account exists with that email, a reset link will be sent.",
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(MainActivity.this,
+                                    "Unable to process your request. Please try again.",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            });
+
+        } catch (Exception e) {
+
+            Toast.makeText(this,
+                    "Unable to prepare password reset request.",
                     Toast.LENGTH_LONG).show();
         }
     }
